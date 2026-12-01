@@ -4,6 +4,7 @@ package pobreflix_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -36,6 +37,7 @@ func TestLivePobreflixRedeflixPlaysWithoutASolver(t *testing.T) {
 	}
 
 	s, err := c.ResolveRedeflix(ctx, gated[0].URL, pobreflix.AudioDubbed)
+	skipIfGated(t, err)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -79,6 +81,7 @@ func TestLivePobreflixSeriesEpisodePlaysWithoutASolver(t *testing.T) {
 		t.Skipf("the episode lists no RedeFlixApi player: %+v", data.Servers)
 	}
 	s, err := c.ResolveRedeflix(ctx, gated[0].URL, pobreflix.AudioDubbed)
+	skipIfGated(t, err)
 	if err != nil {
 		t.Fatalf("resolve %s: %v", gated[0].URL, err)
 	}
@@ -93,5 +96,17 @@ func TestLivePobreflixSeriesEpisodePlaysWithoutASolver(t *testing.T) {
 	t.Logf("S%dE%d %q: HTTP %d, %d bytes, %s", data.Season, data.Number, data.Name, resp.StatusCode, n, resp.Header.Get("Content-Type"))
 	if resp.StatusCode != http.StatusPartialContent || n != 65536 {
 		t.Fatalf("expected 64 KiB of partial content, got HTTP %d and %d bytes", resp.StatusCode, n)
+	}
+}
+
+// skipIfGated skips when the RedeFlixApi player page sits behind its Turnstile
+// gate, as it has since 2026-11-24. Without a solver ErrPlayerSolverMissing is
+// then the expected answer, not a regression, and
+// TestLivePobreflixRedeflixGateWithSolver covers the solved path. Should the
+// site drop the gate, these canaries play the file again on their own.
+func skipIfGated(t *testing.T, err error) {
+	t.Helper()
+	if errors.Is(err, pobreflix.ErrPlayerSolverMissing) {
+		t.Skipf("the player sits behind the RedeFlixApi Turnstile gate, which needs a solver: %v", err)
 	}
 }
